@@ -6,6 +6,7 @@
 #include <vector>
 
 
+// Addition
 inline std::shared_ptr<Node> operator+(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
     std::shared_ptr<Node> out = std::make_shared<Node>(
         a->data + b->data,
@@ -22,6 +23,7 @@ inline std::shared_ptr<Node> operator+(const std::shared_ptr<Node>& a, const std
 }
 
 
+// Matrix Multiplication
 inline std::shared_ptr<Node> operator*(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
     std::shared_ptr<Node> out = std::make_shared<Node>(
         a->data * b->data,
@@ -38,6 +40,24 @@ inline std::shared_ptr<Node> operator*(const std::shared_ptr<Node>& a, const std
 }
 
 
+// Element-wise Multiplication
+inline std::shared_ptr<Node> mul(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
+    std::shared_ptr<Node> out = std::make_shared<Node>(
+        a->data.cwiseProduct(b->data),
+        std::vector<std::shared_ptr<Node>> {a, b},
+        "mul"
+    );
+
+    out->_backward = [a, b, output=out.get()]() {
+        a->grad += output->grad.cwiseProduct(b->data);
+        b->grad += output->grad.cwiseProduct(a->data);
+    };
+
+    return out;
+}
+
+
+// Exponentiation
 inline std::shared_ptr<Node> pow(const std::shared_ptr<Node>& a, float exponent) {
     std::shared_ptr<Node> out = std::make_shared<Node>(
         a->data.array().pow(exponent).matrix(),
@@ -55,6 +75,7 @@ inline std::shared_ptr<Node> pow(const std::shared_ptr<Node>& a, float exponent)
 }
 
 
+// ReLU
 inline std::shared_ptr<Node> relu(const std::shared_ptr<Node>& a) {
     std::shared_ptr<Node> out = std::make_shared<Node>(
         a->data.cwiseMax(0.0f),
@@ -62,9 +83,25 @@ inline std::shared_ptr<Node> relu(const std::shared_ptr<Node>& a) {
         "relu"
     );
 
-    out -> _backward = [a, output=out.get()]() {
+    out->_backward = [a, output=out.get()]() {
         a->grad.array() += output->grad.array() * (a->data.array() > 0.0f).cast<float>();
     };
     
+    return out;
+}
+
+
+// Sigmoid
+inline std::shared_ptr<Node> sigmoid(const std::shared_ptr<Node>& a) {
+    std::shared_ptr<Node> out = std::make_shared<Node>(
+        (1.0f / (1.0f + (-a->data.array()).exp())).matrix(),
+        std::vector<std::shared_ptr<Node>> {a},
+        "sigmoid"
+    );
+
+    out->_backward = [a, output=out.get()]() {
+        a->grad.array() += output->grad.array() * (output->data.array() * (1.0f - output->data.array()));
+    };
+
     return out;
 }
