@@ -155,3 +155,18 @@ inline std::shared_ptr<Node> tanh(const std::shared_ptr<Node>& a) {
 }
 
 
+// Bias Broadcasting
+inline std::shared_ptr<Node> addBias(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
+    std::shared_ptr<Node> out = std::make_shared<Node>(
+        a->data.rowwise() + b->data.row(0),
+        std::vector<std::shared_ptr<Node>> {a, b},
+        "addBias"
+    );
+
+    out->_backward = [a, b, output=out.get()]() {
+        a->grad += output->grad;
+        b->grad += output->grad.colwise().sum();
+    };
+
+    return out;
+}
