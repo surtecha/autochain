@@ -1,9 +1,6 @@
 #pragma once
 
 #include "engine.hpp"
-#include <arm_fp16.h>
-#include <memory>
-#include <vector>
 
 
 // Addition
