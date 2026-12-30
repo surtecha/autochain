@@ -1,9 +1,17 @@
 cmake_minimum_required(VERSION 3.20)
 project(autochain)
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
 find_package(Eigen3 REQUIRED)
 
-add_executable(${PROJECT_NAME} main.cpp)
-target_link_libraries(${PROJECT_NAME} Eigen3::Eigen)
+add_library(${PROJECT_NAME} INTERFACE)
+
+target_include_directories(${PROJECT_NAME} INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(${PROJECT_NAME} INTERFACE Eigen3::Eigen)
+
+file(GENERATE
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/compile_flags.txt"
+    CONTENT "-I${CMAKE_CURRENT_SOURCE_DIR}/include\n-I$<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>\n"
+)
