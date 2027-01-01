@@ -1,2 +1,2 @@
-# autochain
-Automatic differentiation engine in C++
+# Scorch++
+Deep learning framework in C++
