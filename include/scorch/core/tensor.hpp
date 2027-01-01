@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <stdexcept>
 #include <scorch/autochain/node.hpp>
 #include <scorch/autochain/engine.hpp>
@@ -21,7 +22,15 @@ namespace scorch {
             this->node = node;
         }
 
+        std::shared_ptr<autochain::Node> getNode() const {
+            return this->node;
+        }
+        
         Eigen::MatrixXf& data() {
+            return node->data;
+        }
+
+        const Eigen::MatrixXf& data() const {
             return node->data;
         }
 
@@ -29,15 +38,15 @@ namespace scorch {
             return node->grad;
         }
 
-        const std::pair<Eigen::Index, Eigen::Index> shape() {
+        std::pair<Eigen::Index, Eigen::Index> shape() const {
             return {node->data.rows(), node->data.cols()};
         }
 
-        const Eigen::Index size() {
+        Eigen::Index size() const {
             return node->data.size();
         }
 
-        const bool requires_grad() {
+        bool requires_grad() const {
             return node->requires_grad;
         }
 
