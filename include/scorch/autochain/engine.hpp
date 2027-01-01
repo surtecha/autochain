@@ -3,7 +3,7 @@
 #include <stack>
 #include <unordered_set>
 
-#include <autochain/node.hpp>
+#include <scorch/autochain/node.hpp>
 
 namespace scorch::autochain {
     inline void topologicalSort(Node* node, std::stack<Node*>& stk, std::unordered_set<Node*>& visited) {
