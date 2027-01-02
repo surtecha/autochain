@@ -1,123 +1,208 @@
 #pragma once
 
-#include <autochain/engine.hpp>
+#include <scorch/core/tensor.hpp>
+#include <scorch/autochain/grad_mode.hpp>
+#include <scorch/autochain/node.hpp>
+#include <scorch/autochain/engine.hpp>
+#include <stdexcept>
 
-namespace autochain {
+namespace scorch {
 
     // Addition
-    inline std::shared_ptr<Node> operator+(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            a->data + b->data,
-            std::vector<std::shared_ptr<Node>> {a, b},
-            "+"
-        ); 
+    inline Tensor operator+(const Tensor& a, const Tensor& b) {
+        if (a.shape() != b.shape())
+            throw std::invalid_argument("Tensor shapes must match");
     
-        out->_backward = [a, b, output=out.get()]() {
-            a->grad += output->grad;
-            b->grad += output->grad;
+        Eigen::MatrixXf data = a.data() + b.data();
+    
+        if (!autochain::is_grad_enabled() || (!a.requires_grad() && !b.requires_grad()))
+            return Tensor(data);
+    
+        auto lhs = a.getNode();
+        auto rhs = b.getNode();
+    
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>> {lhs, rhs}, "+"
+        );
+    
+        out->requires_grad = true;
+    
+        out->_backward = [lhs, rhs, output = out.get()]() {
+            if (lhs->requires_grad) 
+                lhs->grad += output->grad;
+
+            if (rhs->requires_grad) 
+                rhs->grad += output->grad;
         };
-        
-        return out;
-    }
     
+        return Tensor(out);
+    }
+
     
     // Summation
-    inline std::shared_ptr<Node> sum(const std::shared_ptr<Node>& a) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            Eigen::MatrixXf::Constant(1, 1, a->data.sum()),
-            std::vector<std::shared_ptr<Node>> {a},
-            "sum"
+    inline Tensor sum(const Tensor& a) {
+
+        Eigen::MatrixXf data = Eigen::MatrixXf::Constant(1, 1, a.data().sum());
+
+        if (!autochain::is_grad_enabled() || !a.requires_grad())
+            return Tensor(data);
+
+        auto lhs = a.getNode();
+
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>>{lhs}, "sum"
         );
-    
-        out->_backward = [a, output=out.get()]() {
-            a->grad.array() += output->grad(0, 0);
+
+        out->requires_grad = true;
+        
+        out->_backward = [lhs, output = out.get()]() {
+            if (lhs->requires_grad)
+                lhs->grad.array() += output->grad(0, 0);
         };
-    
-        return out;
+
+        return Tensor(out);
     }
-    
-    
+
+
     // Matrix Multiplication
-    inline std::shared_ptr<Node> operator*(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            a->data * b->data,
-            std::vector<std::shared_ptr<Node>> {a, b},
-            "*"
-        ); 
-    
-        out->_backward = [a, b, output=out.get()]() {
-            a->grad += output->grad * b->data.transpose();
-            b->grad += a->data.transpose() * output->grad;
+    inline Tensor operator*(const Tensor& a, const Tensor& b) {
+        if (a.data().cols() != b.data().rows())
+            throw std::invalid_argument("Incompatible matrix dimensions");
+
+        Eigen::MatrixXf data = a.data() * b.data();
+
+        if (!autochain::is_grad_enabled() || (!a.requires_grad() && !b.requires_grad()))
+            return Tensor(data);
+
+        auto lhs = a.getNode();
+        auto rhs = b.getNode();
+
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>> {lhs, rhs}, "*"
+        );
+
+        out->requires_grad = true;
+
+        out->_backward = [lhs, rhs, output = out.get()]() {
+            if (lhs->requires_grad) 
+                lhs->grad += output->grad * rhs->data.transpose();
+
+            if (rhs->requires_grad) 
+                rhs->grad += lhs->data.transpose() * output->grad;
         };
-        
-        return out;
+
+        return Tensor(out);
     }
-    
-    
+
+
     // Scalar Multiplication
-    inline std::shared_ptr<Node> operator*(const std::shared_ptr<Node>& a, float scalar) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            a->data * scalar,
-            std::vector<std::shared_ptr<Node>> {a},
-            "*"
-        ); 
-    
-        out->_backward = [a, scalar, output=out.get()]() {
-            a->grad += output->grad * scalar;
+    inline Tensor operator*(const Tensor& a, float scalar) {
+
+        Eigen::MatrixXf data = a.data() * scalar;
+
+        if (!autochain::is_grad_enabled() || !a.requires_grad())
+            return Tensor(data);
+
+        auto lhs = a.getNode();
+
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>> {lhs}, "*"
+        );
+
+        out->requires_grad = true;
+
+        out->_backward = [lhs, scalar, output = out.get()]() {
+            if (lhs->requires_grad)
+                lhs->grad += output->grad * scalar;
+        };
+
+        return Tensor(out);
+    }
+
+
+    // Element-wise Multiplication
+    inline Tensor mul(const Tensor& a, const Tensor& b) {
+        if (a.shape() != b.shape())
+            throw std::invalid_argument("Incompatible matrix dimensions");
+
+        Eigen::MatrixXf data = a.data().cwiseProduct(b.data());
+        
+        if (!autochain::is_grad_enabled() || (!a.requires_grad() && !b.requires_grad()))
+            return Tensor(data);
+
+        auto lhs = a.getNode();
+        auto rhs = b.getNode();
+
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>> {lhs, rhs}, "mul"
+        );
+
+        out->requires_grad = true;
+
+        out->_backward = [lhs, rhs, output = out.get()]() {
+            if (lhs->requires_grad) 
+                lhs->grad += output->grad.cwiseProduct(rhs->data);
+
+            if (rhs->requires_grad) 
+                rhs->grad += output->grad.cwiseProduct(lhs->data);
         };
         
-        return out;
+        return Tensor(out);
     }
     
-    
-    // Element-wise Multiplication
-    inline std::shared_ptr<Node> mul(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            a->data.cwiseProduct(b->data),
-            std::vector<std::shared_ptr<Node>> {a, b},
-            "mul"
-        );
-    
-        out->_backward = [a, b, output=out.get()]() {
-            a->grad += output->grad.cwiseProduct(b->data);
-            b->grad += output->grad.cwiseProduct(a->data);
-        };
-    
-        return out;
-    }
-    
-    
+
     // Exponentiation
-    inline std::shared_ptr<Node> pow(const std::shared_ptr<Node>& a, float exponent) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            a->data.array().pow(exponent).matrix(),
-            std::vector<std::shared_ptr<Node>> {a},
-            "pow"
+    inline Tensor pow(const Tensor& a, float exponent) {
+
+        Eigen::MatrixXf data = a.data().array().pow(exponent);
+
+        if (!autochain::is_grad_enabled() || !a.requires_grad())
+            return Tensor(data);
+
+        auto lhs = a.getNode();
+
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>> {lhs}, "pow"
         );
-    
-        out->_backward = [a, exponent, output=out.get()]() {
-            if (exponent == 0.0f) return;
-            
-            a->grad.array() += output->grad.array() * (exponent * a->data.array().pow(exponent - 1));
+
+        out->requires_grad = true;
+
+        out->_backward = [lhs, exponent, output = out.get()]() {
+            if (exponent != 0.0f && lhs->requires_grad)
+                lhs->grad.array() += output->grad.array() * (exponent * lhs->data.array().pow(exponent - 1));
         };
-    
-        return out;
+
+        return Tensor(out);
     }
-    
-    
+
+
     // Bias Broadcasting
-    inline std::shared_ptr<Node> addBias(const std::shared_ptr<Node>& a, const std::shared_ptr<Node>& b) {
-        std::shared_ptr<Node> out = std::make_shared<Node>(
-            a->data.rowwise() + b->data.row(0),
-            std::vector<std::shared_ptr<Node>> {a, b},
-            "addBias"
+    inline Tensor addBias(const Tensor& a, const Tensor& b) {
+        if (b.data().rows() != 1 || a.data().cols() != b.data().cols())
+            throw std::invalid_argument("Incompatible bias dimensions");
+
+        Eigen::MatrixXf data = a.data().rowwise() + b.data().row(0);
+        
+        if (!autochain::is_grad_enabled() || (!a.requires_grad() && !b.requires_grad()))
+            return Tensor(data);
+
+        auto lhs = a.getNode();
+        auto rhs = b.getNode();
+
+        auto out = std::make_shared<autochain::Node>(
+            data, std::vector<std::shared_ptr<autochain::Node>> {lhs, rhs}, "addBias"
         );
-    
-        out->_backward = [a, b, output=out.get()]() {
-            a->grad += output->grad;
-            b->grad += output->grad.colwise().sum();
+
+        out->requires_grad = true;
+
+        out->_backward = [lhs, rhs, output = out.get()]() {
+            if (lhs->requires_grad) 
+                lhs->grad += output->grad;
+
+            if (rhs->requires_grad) 
+                rhs->grad += output->grad.colwise().sum();
         };
-    
-        return out;
+        
+        return Tensor(out);
     }
 }
