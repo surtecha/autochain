@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <stdexcept>
 #include <scorch/autochain/node.hpp>
 #include <scorch/autochain/engine.hpp>
